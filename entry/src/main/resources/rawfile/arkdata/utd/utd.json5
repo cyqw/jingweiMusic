@@ -1,0 +1,12 @@
+{
+  "UniformDataTypeDeclarations": [
+    {
+      "TypeId": "com.cy.jingwei.music.knocksong",
+      "BelongingToTypes": ["general.object"],
+      "FilenameExtensions": [".jwknock"],
+      "MIMETypes": ["application/x-jingwei-song"],
+      "Description": "Jingwei Music knock-share song package containing audio, cover image and lyrics.",
+      "ReferenceURL": ""
+    }
+  ]
+}

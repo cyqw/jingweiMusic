@@ -1,0 +1,329 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>source runner</title>
+</head>
+<body>
+<script>
+(function () {
+  window.__source = null;
+  window.__meta = null;
+  window.__pending = {};
+  var nextId = 1;
+  var activeCallId = '';
+
+  // 捕获脚本内 console 输出并转发给原生日志模块，同时保留原始 Web 控制台输出。
+  var origConsole = {};
+  var consoleLevels = ['log', 'info', 'warn', 'error', 'debug'];
+  for (var ci = 0; ci < consoleLevels.length; ci++) {
+    (function (level) {
+      var raw = console[level] || console.log;
+      origConsole[level] = raw ? raw.bind(console) : function () {};
+      console[level] = function () {
+        try {
+          var parts = [];
+          for (var i = 0; i < arguments.length; i++) {
+            parts.push(formatLogArg(arguments[i]));
+          }
+          emitScriptLog(activeCallId, level, parts.join(' '));
+        } catch (e) {}
+        try { origConsole[level].apply(null, arguments); } catch (e2) {}
+      };
+    })(consoleLevels[ci]);
+  }
+
+  function formatLogArg(value) {
+    if (typeof value === 'string') return value;
+    if (value === undefined) return 'undefined';
+    if (value === null) return 'null';
+    if (value instanceof Error) return value.stack || value.message || String(value);
+    if (typeof value === 'object') {
+      try { return JSON.stringify(value); } catch (e) { return String(value); }
+    }
+    return String(value);
+  }
+
+  function emitScriptLog(callId, level, message) {
+    try {
+      if (typeof sourceBridge !== 'undefined' && sourceBridge && sourceBridge.onScriptLog) {
+        sourceBridge.onScriptLog(String(callId || ''), level, String(message));
+      }
+    } catch (e) {}
+  }
+
+  function decodeHtml(s) {
+    return String(s || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ');
+  }
+
+  function stripTags(s) {
+    return String(s || '').replace(/<[^>]+>/g, '');
+  }
+
+  function jsonUnescape(s) {
+    var text = String(s || '');
+    if (text.indexOf('\\') < 0) return text;
+    var result = '';
+    var i = 0;
+    while (i < text.length) {
+      var ch = text.charAt(i);
+      if (ch === '\\' && i + 1 < text.length) {
+        var next = text.charAt(i + 1);
+        if (next === 'u' && i + 5 < text.length) {
+          var code = parseInt(text.substring(i + 2, i + 6), 16);
+          if (!isNaN(code)) {
+            result += String.fromCharCode(code);
+            i += 6;
+            continue;
+          }
+        }
+        if (next === 'n') { result += '\n'; i += 2; continue; }
+        if (next === 'r') { result += '\r'; i += 2; continue; }
+        if (next === 't') { result += '\t'; i += 2; continue; }
+        if (next === '"' || next === '/' || next === '\\') {
+          result += next;
+          i += 2;
+          continue;
+        }
+        result += next;
+        i += 2;
+        continue;
+      }
+      result += ch;
+      i++;
+    }
+    return result.replace(/\\\//g, '/');
+  }
+
+  function base64Decode(s) {
+    try {
+      var normalized = String(s || '').replace(/#/g, 'H').replace(/%/g, 'S');
+      return atob(normalized);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function abs(base, value) {
+    var url = String(value || '').trim();
+    if (!url) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    if (url.indexOf('//') === 0) return 'https:' + url;
+    var origin = String(base || '').replace(/\/+$/, '');
+    if (url.charAt(0) === '/') return origin + url;
+    return origin + '/' + url;
+  }
+
+  function first(text, pattern, group) {
+    try {
+      var re = pattern instanceof RegExp ? pattern : new RegExp(pattern, 'i');
+      var m = re.exec(String(text || ''));
+      if (!m) return '';
+      var idx = (typeof group === 'number') ? group : 1;
+      var value = m[idx] !== undefined ? m[idx] : '';
+      return value;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function all(text, pattern, group) {
+    var result = [];
+    try {
+      var re = pattern instanceof RegExp ? pattern : new RegExp(pattern, 'gi');
+      if (!re.global) re = new RegExp(re.source, re.flags + 'g');
+      var m;
+      while ((m = re.exec(String(text || ''))) !== null) {
+        var idx = (typeof group === 'number') ? group : 1;
+        var value = m[idx] !== undefined ? m[idx] : m[0];
+        result.push(value);
+        if (m[0].length === 0) re.lastIndex++;
+      }
+    } catch (e) {
+      return result;
+    }
+    return result;
+  }
+
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function htmlPage(title, body) {
+    return '<!doctype html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">' +
+      '<style>' +
+      'body{margin:0;padding:12px;background:#f5f7fa;color:#222;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;}' +
+      'h1{font-size:16px;margin:0 0 10px;font-weight:600;}' +
+      'h3{font-size:15px;margin:0 0 8px;font-weight:600;color:#222;}' +
+      '.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 4px rgba(0,0,0,.04);}' +
+      '.kw{display:inline-block;background:#EDF4FF;color:#2F5D9A;border-radius:14px;padding:6px 10px;margin:0 8px 8px 0;font-size:12px;}' +
+      '.item{padding:8px 0;border-bottom:1px solid #eee;}' +
+      '.item:last-child{border-bottom:none;}' +
+      '.title{font-weight:500;font-size:14px;}' +
+      '.sub{color:#888;font-size:12px;margin-top:3px;}' +
+      '.empty{color:#999;text-align:center;padding:24px 0;}' +
+      '.two-col{display:flex;gap:10px;align-items:flex-start;}' +
+      '.two-col .card{flex:1;min-width:0;margin-bottom:0;padding:12px 8px 8px;}' +
+      '.rank-row{display:flex;align-items:center;height:32px;cursor:pointer;}' +
+      '.rank{width:18px;flex:0 0 18px;text-align:center;font-size:12px;color:#9E9E9E;}' +
+      '.rank-name{flex:1;min-width:0;font-size:13px;color:#333;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+      '[data-keyword]{cursor:pointer;}' +
+      '[data-keyword]:active{opacity:.6;}' +
+      '</style></head><body>' + (title ? '<h1>' + esc(title) + '</h1>' : '') + body + '</body></html>';
+  }
+
+  window.__util = {
+    decodeHtml: decodeHtml,
+    stripTags: stripTags,
+    jsonUnescape: jsonUnescape,
+    base64: base64Decode,
+    abs: abs,
+    first: first,
+    all: all,
+    esc: esc,
+    htmlPage: htmlPage,
+    md5: function (text) {
+      try { return sourceBridge.md5(String(text)); } catch (e) { return ''; }
+    }
+  };
+
+  window.defineSource = function (obj) {
+    window.__source = obj;
+    window.__meta = {
+      id: obj && obj.id ? String(obj.id) : '',
+      name: obj && obj.name ? String(obj.name) : '',
+      hasHome: !!(obj && typeof obj.home === 'function'),
+      hasSearch: !!(obj && typeof obj.search === 'function'),
+      hasDetail: !!(obj && typeof obj.detail === 'function'),
+      hasCover: !!(obj && typeof obj.cover === 'function'),
+      hasLyric: !!(obj && typeof obj.lyric === 'function'),
+      hasDownload: !!(obj && typeof obj.download === 'function')
+    };
+  };
+
+  window.__loadCode = function (code, loadId) {
+    var prevCallId = activeCallId;
+    activeCallId = String(loadId || '');
+    try {
+      window.__source = null;
+      window.__meta = null;
+      var fn = new Function('defineSource', 'ctxUtil', String(code) + '\n//# sourceURL=user-source.js');
+      fn(window.defineSource, window.__util);
+      if (!window.__meta) {
+        return JSON.stringify({ ok: false, error: '脚本必须调用 defineSource({...})' });
+      }
+      var meta = window.__meta;
+      if (!meta.id || !meta.name) {
+        return JSON.stringify({ ok: false, error: '数据源缺少 id 或 name' });
+      }
+      return JSON.stringify({ ok: true, meta: meta });
+    } catch (e) {
+      return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
+    } finally {
+      activeCallId = prevCallId;
+    }
+  };
+
+  function makeCtx(callId) {
+    var cid = String(callId || '');
+    return {
+      util: window.__util,
+      log: function () {
+        var parts = [];
+        for (var i = 0; i < arguments.length; i++) {
+          parts.push(formatLogArg(arguments[i]));
+        }
+        emitScriptLog(cid, 'log', parts.join(' '));
+      },
+      http: function (options) {
+        return new Promise(function (resolve, reject) {
+          var id = String(nextId++);
+          window.__pending[id] = { resolve: resolve, reject: reject };
+          var payload = { __callId: cid };
+          try {
+            if (options) {
+              var keys = Object.keys(options);
+              for (var i = 0; i < keys.length; i++) {
+                payload[keys[i]] = options[keys[i]];
+              }
+            }
+          } catch (e) {}
+          try {
+            sourceBridge.httpRequest(id, JSON.stringify(payload));
+          } catch (e) {
+            delete window.__pending[id];
+            reject(e);
+          }
+        });
+      },
+      sleep: function (ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+      }
+    };
+  }
+
+  window.__invoke = function (callId, op, payloadJson) {
+    var prevCallId = activeCallId;
+    activeCallId = String(callId);
+    var promise;
+    try {
+      if (!window.__source) throw new Error('未加载数据源');
+      var fn = window.__source[op];
+      if (typeof fn !== 'function') throw new Error('数据源不支持 ' + op);
+      var payload = payloadJson ? JSON.parse(payloadJson) : {};
+      promise = Promise.resolve(fn(makeCtx(callId), payload));
+    } catch (e) {
+      activeCallId = prevCallId;
+      try {
+        sourceBridge.onResult(String(callId), JSON.stringify({
+          ok: false,
+          error: String(e && e.message ? e.message : e)
+        }));
+      } catch (e2) {}
+      return;
+    }
+    activeCallId = prevCallId;
+    promise.then(function (data) {
+      sourceBridge.onResult(String(callId), JSON.stringify({
+        ok: true,
+        data: data === undefined ? null : data
+      }));
+    }).catch(function (e) {
+      sourceBridge.onResult(String(callId), JSON.stringify({
+        ok: false,
+        error: String(e && e.message ? e.message : e)
+      }));
+    });
+  };
+
+  window.__bridgeHttpResult = function (id, json) {
+    var pending = window.__pending[id];
+    if (!pending) return;
+    delete window.__pending[id];
+    try {
+      var result = JSON.parse(json);
+      if (result.ok) {
+        pending.resolve({ status: result.status, text: result.text });
+      } else {
+        pending.reject(new Error(result.error || '网络请求失败'));
+      }
+    } catch (e) {
+      pending.reject(e);
+    }
+  };
+})();
+</script>
+</body>
+</html>

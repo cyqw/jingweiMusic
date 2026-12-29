@@ -1,0 +1,213 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1",
+      "car"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "extensionAbilities": [
+      {
+        "name": "MusicCardAbility",
+        "srcEntry": "./ets/entryability/MusicCardAbility.ets",
+        "description": "$string:MusicCardAbility_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      }
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        // 跟随传感器自动旋转，但受系统控制中心“旋转锁定”开关控制。
+        "orientation": "auto_rotation_restricted",
+        // 车机流转/应用接续必须开启，否则座舱超级桌面只会镜像手机竖屏画面。
+        "continuable": true,
+        // 车机场景要求全屏横屏窗口；声明横屏多窗方向，避免系统按竖屏窗口分发。
+        "supportWindowMode": [
+          "fullscreen"
+        ],
+        "preferMultiWindowOrientation": "landscape",
+        "backgroundModes": [
+          "audioPlayback"
+        ],
+        // 声明支持超级桌面/流转：车机侧才会按车机屏幕分辨率（横屏）渲染窗口，
+        // 否则座舱会沿用手机竖屏分辨率，界面仍按竖屏显示。
+        "metadata": [
+          {
+            "name": "ohos.ability.superdesktop.support",
+            "value": "true"
+          }
+        ],
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "action.system.home"
+            ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "general.mp3",
+                "linkFeature": "FileOpen"
+              }
+            ]
+          },
+          {
+            "entities": [
+              "entity.system.browsable"
+            ],
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "com.cy.jingwei.music.knocksong",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "linkFeature": "FileOpen",
+                "type": "com.cy.jingwei.music.knocksong",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "type": "application/x-jingwei-song",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "linkFeature": "FileOpen",
+                "type": "application/x-jingwei-song",
+                "maxFileSupported": 1
+              }
+            ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "com.cy.jingwei.music.knocksong",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "linkFeature": "FileOpen",
+                "type": "com.cy.jingwei.music.knocksong",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "type": "application/x-jingwei-song",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "linkFeature": "FileOpen",
+                "type": "application/x-jingwei-song",
+                "maxFileSupported": 1
+              }
+            ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.sendData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "utd": "com.cy.jingwei.music.knocksong",
+                "maxFileSupported": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "metadata": [
+      {
+        "name": "shareType",
+        "value": "jingweiKnockSong"
+      },
+      {
+        "name": "shareBundleName",
+        "value": "com.cy.jingwei.music"
+      }
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET",
+        "reason": "$string:internet_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.FILE_ACCESS_PERSIST",
+        "reason": "$string:file_access_persist_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO",
+        "reason": "$string:get_network_info_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
+        "reason": "$string:keep_background_running_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "always"
+        }
+      },
+      {
+        "name": "ohos.permission.ACCESS_CAR_DISTRIBUTED_ENGINE"
+      }
+    ]
+  }
+}
